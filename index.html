@@ -825,7 +825,7 @@ const at=(x,y)=>clamp(Math.round(ix(y)),0,N-1)*N+clamp(Math.round(ix(x)),0,N-1);
 function syncLes(){for(let i=0;i<3;i++){const l=ills[i];l?shared.uLes.value[i].set(l.x,l.y,l.fixed?.6:TYPE[l.k],l.k=='nail'?(l.pulled?1:0):l.known?1:0):shared.uLes.value[i].set(0,0,0,0)}}
 /* 四张图拼进一张贴图；只转变过的格子，一格没变就不上传 */
 function pack(tex,src){const f=T.DataUtils.toHalfFloat,h=tex.image.data,p=tex.prev||(tex.prev=new Float32Array(h.length));let ch=!tex.version;for(let c=0;c<4;c++){const a=src[c];for(let k=0,o=c;k<a.length;k++,o+=4){const v=a[k];if(p[o]!==v){p[o]=v;h[o]=f(v);ch=true}}}if(ch)tex.needsUpdate=true}
-function upload(){if(fixD){fixD=false;for(let k=0;k<N*N;k++)Fx[k]=Ck[k]>1?1:Dz[k]>0?-1:0;pack(fixT,[Gk,Rs,Cu,Fx])}if(LOW&&state=='play'&&beat%2)return;if(dirty){dirty=false;pack(field,[D,M,B,E])}if(wetOn>0||polD){polD=false;pack(wfield,[Wa,Po,Oi,Fo])}}
+function upload(now){if(fixD){fixD=false;for(let k=0;k<N*N;k++)Fx[k]=Ck[k]>1?1:Dz[k]>0?-1:0;pack(fixT,[Gk,Rs,Cu,Fx])}if(LOW&&!now&&state=='play'&&beat%2)return;if(dirty){dirty=false;pack(field,[D,M,B,E])}if(wetOn>0||polD){polD=false;pack(wfield,[Wa,Po,Oi,Fo])}}
 
 /* ───────── 干泥壳：一敲裂开，再碰就整块崩掉 ───────── */
 const Ce=new Int16Array(N*N).fill(-1);let crust=[],crHot=0,crN=0,mudMat;
@@ -870,7 +870,7 @@ function plateMesh(q,id){const S=96,RS=[.12,.26,.4,.53,.65,.75,.83,.9,.95,.98,1]
  const g=new T.BufferGeometry();for(const[n,v,k]of[["position",pos,3],["normal",nor,3],["aO",aO,3],["aF",aF,2],["aW",aW,1],["aK",aK,1],["aR",aR,1],["aT",aT,1]])g.setAttribute(n,new T.Float32BufferAttribute(v,k));g.setIndex(idx);return g}
 /* 掀开后露出的新鲜面，局部留点毛糙 */
 function bareCell(q,k,ck){const X=xy(k%N),Y=xy(k/N|0);D[k]=E[k]-La[k]-(ck&&ck.P.some(p=>Math.hypot(p[0]-X,p[1]-Y)<.13)?0:ss(.5,.6,n2(X*5+q.x*7,Y*5+3))*(.022+.026*n2(X*23,Y*23)));M[k]=Math.min(M[k],.02);dirty=true}
-function plateLift(id,nx,ny){const q=plates[id];dirty=true;upload();q.st=1;q.nx=nx;q.ny=ny;let far=0,near=0;for(const k of q.ks){const X=xy(k%N),Y=xy(k/N|0);if(rad(X,Y)>1)continue;const d=(X-q.x)*nx+(Y-q.y)*ny;far=Math.max(far,d);near=Math.min(near,d)}far*=.92;q.len=far-near;q.far=far;
+function plateLift(id,nx,ny){const q=plates[id];dirty=true;upload(1);q.st=1;q.nx=nx;q.ny=ny;let far=0,near=0;for(const k of q.ks){const X=xy(k%N),Y=xy(k/N|0);if(rad(X,Y)>1)continue;const d=(X-q.x)*nx+(Y-q.y)*ny;far=Math.max(far,d);near=Math.min(near,d)}far*=.92;q.len=far-near;q.far=far;
  for(const k of q.ks)for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){const n=k+j*N+i;if(n<0||n>=N*N)continue;const o=Pl[n];if(o==id||o<0||plates[o].st==0)for(let c=0;c<4;c++)oldHalf[n*4+c]=half[n*4+c]}oldField.needsUpdate=true;
  const m=q.m=new T.Mesh(plateMesh(q,id),hoofMat(q.s,true));m.castShadow=m.receiveShadow=true;m.frustumCulled=false;const A=m.geometry.attributes;q.base=A.position.array.slice();q.nor=A.normal.array.slice();q.g=new T.Group();q.g.position.set(q.x+nx*far,q.y+ny*far,0);m.position.set(-nx*far,-ny*far,0);q.g.add(m);G.leg.add(q.g);
  // 壳底下的先露出来，外圈的碎边等壳掀过去再掉
@@ -883,18 +883,22 @@ function plateOff(q,kick=1){if(q.st==2)return;const id=plates.indexOf(q);bump(2)
  A.crack();buzz([18,20,34]);flinch.v-=.7;calmBy(1.2);for(let i=0;i<14;i++)clod(q.x+R(-.28,.28),q.y+R(-.28,.28),.1,R(-1.4,1.4),R(-.2,2),R(.8,2.8),R(.006,.024),R()<.6?HORN:[.2,.14,.085]);
  for(const o of plates)if(o.s==q.s&&o.st<2)o.ex+=.12;for(const b of bits)if(b.on==q&&!b.done)b.done=true;if(cs.layer!=q.s&&plates.every(o=>o.s!=q.s||o.st==2)){cs.tips+=3;coins(3);A.done();say('干干净净 +3')}assess()}
 /* 撬棍找最近的缝：优先插旁边已经空出来的边 */
-function levStart(x,y){let id=Pl[at(x,y)];if(id<0||plates[id].st==2){let b=.3;id=-1;plates.forEach((q,n)=>{if(q.st<2)for(let i=0;i<q.ks.length;i+=5){const d=Math.hypot(xy(q.ks[i]%N)-x,xy(q.ks[i]/N|0)-y);if(d<b){b=d;id=n}}})}
+const nearPl=(x,y,b)=>{let id=-1;plates.forEach((q,n)=>{if(q.st<2)for(let i=0;i<q.ks.length;i+=5){const d=Math.hypot(xy(q.ks[i]%N)-x,xy(q.ks[i]/N|0)-y);if(d<b){b=d;id=n}}});return id};
+function levStart(x,y){/* 泥块：没裂的先别裂，裂了的一撬就下来 */const k0=at(x,y),c0=Ce[k0];if(c0>=0){const m0=M[k0];lastAct=time;knock(c0,x,y);if(Ce[k0]>=0||m0>=.2)return}
+ let id=Pl[k0];if(id<0||plates[id].st==2)id=nearPl(x,y,.3);
  if(id<0){if(M[at(x,y)]>.3)say('泥太厚了');else{A.clink(.09);A.hit(1500,.05,.3,'bandpass',0,900)}return}const q=plates[id];let mud=0;for(const k of q.ks)mud+=M[k]>.3||Ce[k]>=0;if(mud/q.ks.length>.3){A.hit(420,.06,.5,'lowpass');return say('泥太厚了')}
  const nl=ills.find(l=>l.k=='nail'&&!l.pulled&&Pl[at(l.x,l.y)]==id);if(nl){A.clink(.25);buzz(25);return nl.known?say('被钉子卡住了'):reveal(nl,'有硬东西')}
- if(q.dead){A.creak(.35);A.hit(300,.08,.8,'lowpass',0,150);A.clink(.08);buzz([12,20,12]);flinch.v+=.4;if(time>cs.hT){cs.hT=time+1.6;say('长死了，撬不动')}return}
+  /* 长死的壳：敲过就能硬撬，敲得越少越费劲 */
+  if(q.dead&&q.hp<3){q.dead=0;q.ex-=.25*q.hp}
+ if(q.dead){A.creak(.35);A.hit(300,.08,.8,'lowpass',0,150);A.clink(.08);buzz([12,20,12]);flinch.v+=.4;say('长死了，撬不动');return}
  let best=9,tx=0,ty=0,ex=0;for(const k of q.ks){const X=xy(k%N),Y=xy(k/N|0);if(rad(X,Y)>.98)continue;let edge=false,open=false;for(const o of[3,-3,3*N,-3*N]){const p=Pl[k+o];if(p!=id){edge=true;if(p<0)open=true}}if(!edge)continue;const dx=q.x-X,dy=q.y-Y,l=Math.hypot(dx,dy)||1,c=Math.hypot(X-x,Y-y)+Math.max(0,-dy/l)*.45+(open?0:.16);if(c<best){best=c;tx=X;ty=Y;ex=open?1:0}}if(best>8)return;
- let nx=q.x-tx,ny=q.y-ty;const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;if(q.st==1){nx=q.nx;ny=q.ny}lev={q,id,tx,ty,nx,ny,x0:x,y0:y,f:0,tight:ex?1:.75,ck:0,wk:0};A.hit(900,.05,.7,'bandpass',0,420);A.hit(240,.07,.6,'lowpass',.01);A.clink(.07);buzz(14);flinch.v+=.3;for(let i=0;i<4;i++)clod(tx,ty,.13,R(-.7,.7),R(0,1.2),R(.5,1.6),R(.005,.012),HORN)}
+ let nx=q.x-tx,ny=q.y-ty;const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;if(q.st==1){nx=q.nx;ny=q.ny}lev={r0:q.rest||0,q,id,tx,ty,nx,ny,x0:x,y0:y,f:0,tight:ex?1:.75,ck:0,wk:0};A.hit(900,.05,.7,'bandpass',0,420);A.hit(240,.07,.6,'lowpass',.01);A.clink(.07);buzz(14);flinch.v+=.3;for(let i=0;i<4;i++)clod(tx,ty,.13,R(-.7,.7),R(0,1.2),R(.5,1.6),R(.005,.012),HORN)}
 function levEnd(){if(lev){A.hit(380,.05,.25,'lowpass');if(lev.q.st==1)lev.q.ex=Math.min(1.6,lev.q.ex+.25)}lev=null}
 function levStep(dt){for(const q of plates)if(q.st==1&&!(lev&&lev.q==q)){const r=q.rest||0;if(Math.abs(q.a-r)>.002){q.a=mix(q.a,r,1-Math.exp(-dt*9));plateBend(q)}}
- if(!lev)return;const g=lev,q=g.q;if(q.st==2||!ptr.down){levEnd();return}lastAct=time;g.wk=Math.min(1,g.wk+dt*7);const d=Math.hypot(ptr.x-g.x0,ptr.y-g.y0),f=clamp((d-.03)/.52);g.f=mix(g.f,f,1-Math.exp(-dt*13));foc.want=.3+.18*g.f;foc.x=g.tx;foc.y=g.ty;foc.sh=g.f*g.f*.008;
+ if(!lev)return;const g=lev,q=g.q;if(q.st==2||!ptr.down){levEnd();return}lastAct=time;g.wk=Math.min(1,g.wk+dt*7);const d=Math.hypot(ptr.x-g.x0,ptr.y-g.y0),f=clamp((d-.03)/.44);g.f=mix(g.f,f,1-Math.exp(-dt*13));foc.want=.3+.18*g.f;foc.x=g.tx;foc.y=g.ty;foc.sh=g.f*g.f*.008;
  if(f<.05&&!q.g)return;if(!q.g)plateLift(g.id,g.nx,g.ny);
  // 角质有韧性：越往上越紧，裂一点让一点
- const lim=.74,tgt=g.f*lim*1.12,give=(.42+.5*g.tight+q.ex)*(save.up.knife*.08+1)*(1+save.up.pry*.25),a0=q.a;q.a=q.a<tgt?Math.min(tgt,q.a+dt*give*(.6+(tgt-q.a)*2.4)):mix(q.a,tgt,1-Math.exp(-dt*7));q.rest=Math.max(q.rest||0,q.a*.42);const up=q.a-a0;
+ const lim=.74,tgt=g.r0+g.f*lim*1.12,give=(.42+.5*g.tight+q.ex)*(save.up.knife*.08+1)*(1+save.up.pry*.25),a0=q.a;q.a=q.a<tgt?Math.min(tgt,q.a+dt*give*(.6+(tgt-q.a)*2.4)):mix(q.a,tgt,1-Math.exp(-dt*7));q.rest=Math.max(q.rest||0,q.a*.42);const up=q.a-a0;
  if(up>1e-4){g.ck+=up;flinch.x+=R(-.004,.004);if(g.ck>.035){g.ck=0;const p=q.a/lim;A.creak(p);buzz(5+p*10);if(R()<.55)clod(g.tx+R(-.2,.2),g.ty+R(-.1,.1),.12,R(-.8,.8),R(-.2,1),R(.4,1.6),R(.004,.013),HORN)}}
  plateBend(q);if(q.a>=lim){lev=null;ptr.told=true;foc.hold=.25;plateOff(q);pryDone(q)}}
 /* 被刀、锉刀、磨盘削掉的壳，不再算数 */
@@ -1017,9 +1021,9 @@ function splinter(){const l=R(.32,.46),w=R(.026,.036),h=w*R(.5,.7),sd=R(60),bx=R
 function buildGouge(){const steel=pm(TX.steel,2,2,.8,{metalness:1,envMapIntensity:1.25}),brass=std('#c39a45',.28,1),wood=pm(TX.grip,1,1,1.6);dotM=new T.MeshStandardMaterial({vertexColors:true,roughness:.62});
  const lp=[];for(let i=0;i<=12;i++){const a=-1.5708+i/12*6.2832;lp.push([Math.cos(a)*.085,Math.sin(a)*.105+.03,.02+.05*ss(.05,-.1,Math.sin(a)*.1+.03)])}const g=G.tools.gouge=new T.Group();g.add(sweep(lp,()=>[.011,.03],steel,V(0,0,1),50,10),sweep([[0,-.07,.05],[0,-.3,.17],[0,-.75,.32],[0,-1.25,.46]],rk([.02,.03],[.035,.035],[.045,.045],[.05,.05]),steel,V(1,0,0),30,14),sweep([[0,-1.15,.43],[0,-1.75,.62],[0,-2.6,.92]],rk([.075,.075],[.14,.135],[.115,.11],[.13,.125],[.085,.08]),wood),sweep([[0,-1.1,.42],[0,-1.26,.465]],rk([.08,.08],[.092,.092]),brass));g.traverse(o=>{if(o.isMesh)o.castShadow=true});g.visible=false;G.leg.add(g);G.skinM.wood.push(wood);G.skinM.steel.push(steel)}
 /* ───────── 蹄锤、硬毛刷、蹄钩、蹄锉 ───────── */
-function hammer(x,y){if(time-swT<.13)return;swT=time;lastAct=time;const k=at(x,y),c=Ce[k],on=inHoof(x,y);if(!on)return;if(cs.fit>=1&&x*cs.fs>0){nailHit(x,y);return}A.hammer(c>=0?.8:1);buzz(24);flinch.v+=.55;
+function hammer(x,y){if(time-swT<.13)return;swT=time;lastAct=time;let k=at(x,y);const on=inHoof(x,y);/* 敲在壳的边沿上也算敲着了 */if(Ce[k]<0&&(!on||Pl[k]<0&&M[k]<.2)&&!(cs.fit>=1&&x*cs.fs>0)){const n=nearPl(x,y,on?.08:.2);if(n>=0){const q=plates[n];let b=9;for(const j of q.ks){const d=Math.hypot(xy(j%N)-x,xy(j/N|0)-y);if(d<b&&inHoof(xy(j%N),xy(j/N|0))){b=d;k=j}}}}const c=Ce[k];if(!on&&c<0&&Pl[k]<0)return;if(cs.fit>=1&&x*cs.fs>0){nailHit(x,y);return}A.hammer(c>=0?.8:1);buzz(24);flinch.v+=.55;
  if(c>=0){const q=crust[c];q.hp=1;const X=q.x,Y=q.y,s=q.s,rr=.5+save.up.ham*.14;knock(c,x,y);crust.forEach((o,i)=>{if(i!=c&&o.s==s&&o.hp==2&&Math.hypot(o.x-X,o.y-Y)<rr){o.hamd=1;knock(i,o.x,o.y)}});return}
- const id=Pl[k];if(id>=0&&M[k]<.4){const q=plates[id];if(q.st==1){q.rest=Math.min(.34,(q.rest||0)+.1);A.hit(700,.05,.5,'bandpass',0,350);return}q.ex=Math.min(1.6,q.ex+.4);q.tapd=1;if(q.dead)deadHit(q,id);for(const j of q.ks){const X=xy(j%N)-x,Y=xy(j/N|0)-y,r=Math.hypot(X,Y),a=Math.atan2(Y,X);if(r<.3&&Math.abs(Math.sin(a*2.5+q.ex*4+n2(r*14,a*2)*1.3))<.05/(r*4+.25))D[j]=Math.max(D[j],E[j]*.55*(1-r/.3))}dirty=true;if(!q.dead&&q.pop){q.pop=0;plateLift(id,0,-1);q.rest=.2}for(let i=0;i<5;i++)clod(x+R(-.1,.1),y+R(-.1,.1),.14,R(-1.4,1.4),R(0,1.6),R(1,2.4),R(.005,.014),HORN);return}
+ const id=Pl[k];if(id>=0&&M[k]<.4){const q=plates[id];if(q.st==1){q.rest=Math.min(.34,(q.rest||0)+.1);A.hit(700,.05,.5,'bandpass',0,350);return}q.ex=Math.min(1.6,q.ex+.4);q.tapd=1;if(q.dead)deadHit(q,id);for(const j of q.ks){const X=xy(j%N)-x,Y=xy(j/N|0)-y,r=Math.hypot(X,Y),a=Math.atan2(Y,X);if(r<.3&&Math.abs(Math.sin(a*2.5+q.ex*4+n2(r*14,a*2)*1.3))<.05/(r*4+.25))D[j]=Math.max(D[j],E[j]*.55*(1-r/.3))}dirty=true;if(!q.dead&&q.pop&&!ills.some(l=>l.k=='nail'&&!l.pulled&&Pl[at(l.x,l.y)]==id)){q.pop=0;plateLift(id,0,-1);q.rest=.2}for(let i=0;i<5;i++)clod(x+R(-.1,.1),y+R(-.1,.1),.14,R(-1.4,1.4),R(0,1.6),R(1,2.4),R(.005,.014),HORN);return}
  if(M[k]>.2){brush(x,y,.2,(j,q)=>{M[j]*=1-.6*q});dirty=true;for(let i=0;i<7;i++)clod(x+R(-.1,.1),y+R(-.1,.1),.14,R(-2,2),R(0,2),R(1,2.6),R(.01,.03));return}
  calmBy(-3*cs.trait.pain);cs.bang=(cs.bang||0)+1;if(cs.bang%5==0)ouch(.5,'敲疼了')}
 /* 长死的壳：一锤比一锤松，第三下崩开翘起来，等撬棍来掀 */
